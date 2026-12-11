@@ -232,7 +232,7 @@ class RelayTest(unittest.TestCase):
         self.assertEqual((path, auth), ("/v1/chat/completions", "Bearer sk-real"))
         rec = self.relay.calls("u1")[-1]
         self.assertEqual(rec["reply"]["text"], "hello")
-        self.assertEqual(rec["reply"]["usage"], {"input": 10, "output": 2, "cached": 4, "reasoning": 0})
+        self.assertEqual(rec["reply"]["usage"], {"input": 10, "output": 2, "cached": 4, "cache_read_reported": True, "reasoning": 0})
         self.assertAlmostEqual(rec["cost_usd"], (6 * 1.0 + 4 * 0.1 + 2 * 10.0) / 1e6)
         self.assertEqual(rec["cost_from"], "estimate")
 
@@ -1096,7 +1096,7 @@ class EffortTest(unittest.TestCase):
         self.assertEqual(relay._usage(odd), none)
         self.assertEqual(relay._usage({"prompt_tokens": 10 ** 400, "completion_tokens": 5.5, "cost": float("inf")}), none)
         self.assertEqual(relay._usage({"input_tokens": 7, "cache_creation_input_tokens": "x", "cache_read_input_tokens": 2, "cost": -1}),
-                         dict(none, input=9, cached=2))
+                         dict(none, input=9, cached=2, cache_read_reported=True))   # the one count it did report
         self.assertEqual(relay._usage({"prompt_tokens": 7, "completion_tokens": 5, "cost": 0.25}), dict(none, input=7, output=5, cost=0.25))
         # a total that is no number says nothing of where the reasoning is counted
         self.assertEqual(relay._usage({"total_tokens": True, "completion_tokens_details": {"reasoning_tokens": 1}}), dict(none, reasoning=1))
@@ -1465,7 +1465,7 @@ class PassThroughTest(unittest.TestCase):
         rec = r.calls("u")[-1]["reply"]
         self.assertEqual(rec["text"], "hello")
         self.assertEqual(rec["tool_calls"], [{"name": "bash", "arguments": '{"cmd": "ls"}'}])
-        self.assertEqual(rec["usage"], {"input": 132, "output": 3, "cached": 100, "reasoning": 0, "cache_write": 20})
+        self.assertEqual(rec["usage"], {"input": 132, "output": 3, "cached": 100, "cache_read_reported": True, "reasoning": 0, "cache_write": 20})
 
     def test_tokens_written_to_a_cache_are_priced_apart_from_those_read_from_it(self):
         """The reply read 100 tokens and wrote 20: a write costs more than a fresh token, a read less."""
@@ -1482,10 +1482,10 @@ class PassThroughTest(unittest.TestCase):
         """The usage of a real call that wrote 7,081 tokens, then of one that read them: charged 0.000889025 and 0.00007471 USD."""
         r = self.relay(prices={"m": {"input": 0.10, "output": 0.50, "cached": 0.01, "cache_write": 0.125}})
         wrote = relay._usage({"prompt_tokens": 7105, "completion_tokens": 3, "prompt_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 7081}})
-        self.assertEqual(wrote, {"input": 7105, "output": 3, "cached": 0, "reasoning": 0, "cache_write": 7081})
+        self.assertEqual(wrote, {"input": 7105, "output": 3, "cached": 0, "cache_read_reported": True, "reasoning": 0, "cache_write": 7081})
         self.assertAlmostEqual(r._cost("m", wrote)[0], 0.000889025)                  # 0.000712 at the input rate
         read = relay._usage({"prompt_tokens": 7105, "completion_tokens": 3, "prompt_tokens_details": {"cached_tokens": 7081, "cache_write_tokens": 0}})
-        self.assertEqual(read, {"input": 7105, "output": 3, "cached": 7081, "reasoning": 0})
+        self.assertEqual(read, {"input": 7105, "output": 3, "cached": 7081, "cache_read_reported": True, "reasoning": 0})
         self.assertAlmostEqual(r._cost("m", read)[0], 0.00007471)
 
     def test_mixed_cache_lifetimes_reach_cost_ledger_totals_and_spans(self):
@@ -1506,7 +1506,7 @@ class PassThroughTest(unittest.TestCase):
                 if stream:
                     self.assertEqual(body, sse)
                 call = r.calls("u")[-1]
-                self.assertEqual(call["reply"]["usage"], {"input": 4096, "output": 503, "cached": 1800,
+                self.assertEqual(call["reply"]["usage"], {"input": 4096, "output": 503, "cached": 1800, "cache_read_reported": True,
                                                          "reasoning": 0, "cache_write": 248, "cache_write_1h": 100})
                 self.assertAlmostEqual(call["cost_usd"], expected)
                 tokens = job._call_span(0, call)["tokens"]
@@ -1541,7 +1541,7 @@ class PassThroughTest(unittest.TestCase):
         rec = r.calls("u")[-1]["reply"]
         self.assertEqual(rec["text"], "hi")
         self.assertEqual(rec["tool_calls"], [{"name": "bash", "arguments": '{"cmd":"ls"}'}])
-        self.assertEqual(rec["usage"], {"input": 45, "output": 9, "cached": 40, "reasoning": 0})
+        self.assertEqual(rec["usage"], {"input": 45, "output": 9, "cached": 40, "cache_read_reported": True, "reasoning": 0})
 
     def test_an_endpoint_out_of_reach_is_a_502_recorded(self):
         r = relay.Relay("http://127.0.0.1:9/v1", "k", tempfile.mkdtemp()).start()

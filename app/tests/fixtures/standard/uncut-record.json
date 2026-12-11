@@ -40,7 +40,10 @@
         "p99"
       ],
       "unmeasured": 1
-    }
+    },
+    "modelCalls": 1,
+    "inputTokens": 11,
+    "outputTokens": 3
   },
   "standard": {
     "benchmark": "fakebench",

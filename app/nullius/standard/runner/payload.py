@@ -185,14 +185,30 @@ def _entry(root: Path, *, kit: bool = False) -> dict[str, tuple[bytes, int]]:
                 resources.update(_resources(d, root))
             if name == "standard.json":
                 resources.update(_dataset_resources(d))
-    while resources - files.keys():
-        name = min(resources - files.keys())
-        try:
-            files[name] = _read(root, name)
-        except (FileNotFoundError, NotADirectoryError):
-            resources.discard(name)   # named and not there: the entry travels without it
-            continue
-        resources.update(_imports(root, name, files[name][0]))
+    # An entry's own code travels with it: a command names only the script it
+    # starts, and a helper started by path (``Path(__file__).with_name(
+    # "hive_run.py")``) is not an import, so the walk below cannot see it. A
+    # sibling travels when a shipped file names it; an unrelated script beside
+    # the entry still does not.
+    siblings = [] if kit else [p for p in root.iterdir()
+                              if p.is_file() and p.suffix in {".py", ".patch"} and _safe(p.name)]
+    while True:
+        while resources - files.keys():
+            name = min(resources - files.keys())
+            try:
+                files[name] = _read(root, name)
+            except (FileNotFoundError, NotADirectoryError):
+                resources.discard(name)   # named and not there: the entry travels without it
+                continue
+            resources.update(_imports(root, name, files[name][0]))
+        named = set()
+        for content, _ in files.values():
+            text = content.decode("utf-8", "replace")
+            named.update(p.name for p in siblings
+                         if p.name not in files and p.name in text)
+        if not named:
+            break
+        resources.update(named)
     return files
 
 

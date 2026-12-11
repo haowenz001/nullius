@@ -336,6 +336,7 @@ def result_of(shards: list, results: List[dict]) -> dict:
                  (s["result"].get("score_summary") or {}).get("attempts") or 1 for s in shards)
     summary = job.score_summary(results, repeat)
     hat = job.pass_hat(results)
+    performance = job.performance_summary(results)
     # ISO stamps in UTC sort as their instants
     return {"started_at": min(starts) if starts else None, "finished_at": max(ends) if ends else None,
             "n_total_trials": planned,
@@ -345,7 +346,7 @@ def result_of(shards: list, results: List[dict]) -> dict:
             "standard": {"passed": sum(1 for w in rewards if w.get("reward") == 1.0),
                          "scored": len(scores), "mean_score": job.mean_score(results)},
             **({"pass_hat_k": hat} if hat else {}), **({"score_summary": summary} if summary else {}),
-            **({"budget": budget} if budget else {})}
+            **({"budget": budget} if budget else {}), **({"performance": performance} if performance else {})}
 
 
 def merge(job_dirs: List[str], out: str, force: bool = False) -> dict:

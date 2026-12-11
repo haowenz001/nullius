@@ -305,6 +305,8 @@ def _usage(u: Optional[dict]) -> Optional[dict]:
     else:
         written = _count(det.get("cache_write_tokens"))
     got = {"input": inp, "output": out, "cached": cached, "reasoning": reasoning}
+    if isinstance(u.get("cache_read_input_tokens", det.get("cached_tokens")), int):
+        got["cache_read_reported"] = True
     if written:
         got["cache_write"] = written
         hour = _count(of(u.get("cache_creation")).get("ephemeral_1h_input_tokens"))

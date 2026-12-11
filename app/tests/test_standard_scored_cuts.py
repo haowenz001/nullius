@@ -201,6 +201,8 @@ class ScoredCutsTest(unittest.TestCase):
             for block in ("environment_setup", "agent_setup", "agent_execution", "verifier"):
                 if isinstance(out.get(block), dict):
                     out[block] = sorted(out[block])
+            for k in ("wallMs", "llmMs", "toolMs", "otherMs"):     # what a clock measured, as the times above
+                (out.get("agent_result") or {}).pop(k, None)
             out["standard"].pop("job")
             for timed in (out["agent_result"]["latency"], out["standard"]["roles"]["agent"]["latency"]):
                 timed["duration"] = sorted(timed["duration"])       # how long its one call took is a time too
