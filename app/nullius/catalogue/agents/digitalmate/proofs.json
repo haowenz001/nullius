@@ -185,6 +185,10 @@
           "inherited": "0.1.13-fixes"
         }
       }
+    },
+    "main-evaluation-v1": {
+      "offers": [],
+      "proven": {}
     }
   }
 }
