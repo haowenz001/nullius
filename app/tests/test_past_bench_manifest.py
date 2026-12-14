@@ -5,14 +5,19 @@ from pathlib import Path
 import tempfile
 import unittest
 
-import yaml
+try:
+    import yaml  # noqa: F401  (the manifest's own dependency, installed with it)
+except ImportError:
+    yaml = None
 
 PATH = Path(__file__).resolve().parents[1] / 'nullius/catalogue/benchmarks/past-bench/manifest.py'
-spec = importlib.util.spec_from_file_location('past_manifest_under_test', PATH)
-manifest = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(manifest)
+if yaml:
+    spec = importlib.util.spec_from_file_location('past_manifest_under_test', PATH)
+    manifest = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(manifest)
 
 
+@unittest.skipUnless(yaml, "the manifest's environment has PyYAML")
 class Manifest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
