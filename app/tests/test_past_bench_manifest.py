@@ -1,5 +1,6 @@
 """A selection preserves episode state boundaries and rejects broken anchors."""
 import importlib.util
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -24,7 +25,8 @@ class Manifest(unittest.TestCase):
                                    ('far', 'evaluation', 'from_anchor'), ('control', 'control', 'fresh')]:
             task = self.root / 'tasks' / name / 'task.yaml'
             task.parent.mkdir(parents=True)
-            task.write_text(yaml.safe_dump({'task_id': name, 'tools': []}))
+            task.write_text(yaml.safe_dump({'task_id': name, 'tools': [],
+                                            'judge_rubric': 'SECRET-RUBRIC'}))
             self.entries.append({'task': '../../tasks/' + name, 'family_id': 'F', 'label': name,
                 'stage': name, 'bucket': bucket, 'history_mode': mode,
                 'history_save_anchor': 'post_learn' if name == 'learn' else '',
@@ -64,6 +66,34 @@ class Manifest(unittest.TestCase):
         fixture.write_text('{"changed": true}')
         after = self.read()[0]['files_sha256']
         self.assertNotEqual(before, after)
+
+    def test_public_selection_never_copies_the_judge_rubric(self):
+        self.assertNotIn('SECRET-RUBRIC', json.dumps(self.read()))
+
+    def test_contract_pins_revision_split_models_limits_and_image(self):
+        (self.root / 'config.yaml').write_text(yaml.safe_dump(
+            {'judge': {'model_id': 'Judge-Under-Test', 'base_url': 'http://judge.invalid/v1'}}))
+        standard = {'upstream': {'repository': 'https://example.invalid/past',
+                                 'tested_date': '2026-11-23'},
+                    'score': {'judge': {'model': 'MiniMax-M2.7'}},
+                    'limits': {'turn_seconds': 900, 'turns': 32}}
+        records = [{'family': 'F', 'episodes': [
+            {'label': 'learn', 'bucket': 'learn', 'timeout_seconds': 300, 'max_turns': 20},
+            {'label': 'near', 'bucket': 'evaluation', 'timeout_seconds': 300, 'max_turns': 25}]}]
+        pin = 'f8223517ae7491e776b69793d9f11e9d074ab42e'
+        got = manifest.contract(standard, self.root, pin, 'smoke', ['F'], records)
+        self.assertEqual(got['data']['revision'], pin)
+        self.assertEqual(got['data']['split']['name'], 'smoke')
+        self.assertEqual(got['data']['split']['buckets'], {'evaluation': 1, 'learn': 1})
+        self.assertIsNone(got['models']['agent']['model_id'])
+        self.assertEqual(got['models']['judge']['model_id'], 'Judge-Under-Test')
+        self.assertEqual(got['execution']['per_case_timeout_seconds']['near'], 300)
+        self.assertEqual(got['execution']['per_case_max_turns']['near'], 25)
+        self.assertEqual(got['execution']['publisher_limits']['turns'], 32)
+        image = got['images']['required'][0]
+        self.assertEqual(image['ref'], 'nullius-past-bench-sandbox:' + pin[:12])
+        self.assertIsNone(image['digest'])
+        self.assertEqual(got['images']['inspection_status'], 'NOT_RUN')
 
 
 if __name__ == '__main__':

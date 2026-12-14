@@ -84,6 +84,79 @@ def family_records(root):
     return records
 
 
+SANDBOX = 'nullius-past-bench-sandbox'
+
+
+def adapter_state():
+    """The adapter's own commit, and whether its directory carries uncommitted edits."""
+    try:
+        revision = subprocess.check_output(
+            ['git', '-C', str(HERE), 'rev-parse', 'HEAD'],
+            text=True, stderr=subprocess.DEVNULL).strip()
+        dirty = bool(subprocess.check_output(
+            ['git', '-C', str(HERE), 'status', '--porcelain', '--', '.'],
+            text=True, stderr=subprocess.DEVNULL).strip())
+        return revision, dirty
+    except (OSError, subprocess.CalledProcessError):
+        return None, None
+
+
+def contract(standard, root, revision, scope, chosen, records):
+    """Run inputs kept beside the selection: revision/split, models, limits and images.
+
+    Only identifiers, counts, budgets and hashes enter this block. Task prompts,
+    rubrics and expectations never do.
+    """
+    buckets, timeouts, turns = {}, {}, {}
+    for family in records:
+        for episode in family['episodes']:
+            buckets[episode['bucket']] = buckets.get(episode['bucket'], 0) + 1
+            timeouts[episode['label']] = episode['timeout_seconds']
+            turns[episode['label']] = episode['max_turns']
+    config = root / 'config.yaml'
+    judge = {}
+    if config.is_file():
+        judge = (yaml.safe_load(config.read_text()) or {}).get('judge') or {}
+    judge_model = judge.get('model_id') or (standard.get('score', {}).get('judge') or {}).get('model')
+    definitions = {
+        'full': 'all published families, publisher episode order',
+        'smoke': f'{SMOKE} only, publisher episode order',
+        'cases': 'explicit family IDs, publisher episode order',
+    }
+    pin = revision[:12]
+    return {
+        'data': {
+            'repository': (standard.get('upstream') or {}).get('repository'),
+            'revision': revision,
+            'tested_date': (standard.get('upstream') or {}).get('tested_date'),
+            'split': {'name': scope, 'kind': 'selection',
+                      'definition': definitions[scope], 'family_ids': list(chosen),
+                      'buckets': dict(sorted(buckets.items()))},
+        },
+        'models': {
+            'agent': {'model_id': None, 'selection': 'run-time agent and model option',
+                      'status': 'NOT_CONFIGURED'},
+            'judge': {'model_id': judge_model, 'base_url': judge.get('base_url'),
+                      'temperature': 0, 'status': 'PUBLISHER_PINNED'},
+        },
+        'execution': {
+            'concurrency': None, 'concurrency_status': 'NOT_SCHEDULED',
+            'smoke_initial_concurrency': 1,
+            'per_case_timeout_seconds': timeouts, 'per_case_max_turns': turns,
+            'publisher_limits': standard.get('limits') or {},
+            'adapter_per_case_timeout_enforcement': 'NOT_IMPLEMENTED_IN_DRIVER',
+        },
+        'images': {
+            'required': [{'ref': f'{SANDBOX}:{pin}', 'source': 'Dockerfile.agent',
+                          'base_ref': 'docker.io/python:3.11-slim', 'digest': None,
+                          'inspection': 'NOT_RUN',
+                          'condition': 'the default agent starts with --sandbox'}],
+            'inspection_status': 'NOT_RUN',
+            'note': 'no docker inspect, pull or build performed',
+        },
+    }
+
+
 def build(upstream, scope, cases=()):
     root = Path(upstream).resolve(strict=True)
     standard = json.loads((HERE / 'standard.json').read_text())
@@ -110,16 +183,20 @@ def build(upstream, scope, cases=()):
     files = list((root / 'src/past_bench/graders').rglob('*.py'))
     files += [root / p for p in ('src/past_bench/models/scoring.py',
                                 'src/past_bench/runner/self_evolve.py', 'src/past_bench/cli.py')]
-    return {'schema': 'past-bench.selection/v1', 'upstream_revision': revision,
+    adapter_revision, adapter_dirty = adapter_state()
+    result = {'schema': 'past-bench.selection/v1', 'upstream_revision': revision,
         'scope': scope, 'family_count': len(records),
         'episode_count': sum(len(f['episodes']) for f in records),
         'evaluation_count': sum(e['bucket'] == 'evaluation' for f in records for e in f['episodes']),
         'families': records,
         'grader_sha256': {str(p.relative_to(root)): sha(p) for p in sorted(files)},
         'adapter_sha256': {p.name: sha(p) for p in sorted(HERE.glob('*.py'))},
+        'adapter_revision': adapter_revision, 'adapter_worktree_dirty': adapter_dirty,
         'controls': {'isolated': 'each evaluation episode in its own unit/home/workspace',
                      'nop': 'workspace reset only; DM memory-off is unproven'},
         'execution_status': 'NOT_RUN', 'conformance_proven': False}
+    result.update(contract(standard, root, revision, scope, chosen, records))
+    return result
 
 
 def main():

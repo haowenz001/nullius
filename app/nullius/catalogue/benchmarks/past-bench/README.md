@@ -22,8 +22,16 @@ home and workspace. Nop selects the full family with workspace reset before each
 episode. Nop does not establish that the agent's durable memory is disabled.
 
 The JSON records hashes of episode tasks, fixtures and graders, upstream grader
-code and the local adapter. Keep it in a run's private archive with the model,
-judge, image digest, agent/runtime revisions and configuration. It grants no port
+code and the local adapter. Its `data` block pins the upstream revision and the
+selection as a split (name, kind, family IDs, bucket counts); `models` carries
+the publisher's pinned judge and leaves the agent model explicitly
+`NOT_CONFIGURED`; `execution` lists every case's publisher timeout and turn
+budget, reports scheduling as `NOT_SCHEDULED`, and does not claim per-case
+timeout enforcement in the driver; `images` names the sandbox image the default
+agent needs with `digest: null` and `inspection: NOT_RUN`, because the exporter
+never inspects, pulls or builds an image. Prompts, rubrics and expectations stay
+out of the file. Keep it in a run's private archive with the actual model, judge
+route, image digest, agent/runtime revisions and configuration. It grants no port
 proof and is explicitly `NOT_RUN`.
 
 ## Reading a result
