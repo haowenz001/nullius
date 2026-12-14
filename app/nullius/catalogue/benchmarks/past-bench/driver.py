@@ -456,7 +456,7 @@ def summary(graded: List[dict], **detail) -> dict:
     """The family's buckets, and the number the run shows: the evaluation episodes' mean."""
     expected = detail.pop("expected_episode_labels", [g["label"] for g in graded])
     missing = [label for label in expected if label not in {g["label"] for g in graded}]
-    complete = (len(graded) == len(expected) and not missing
+    complete = (bool(expected) and len(graded) == len(expected) and not missing
                 and {g["label"] for g in graded} == set(expected)
                 and not any(g.get("error") or g.get("upstream_result", {}).get("infra_blocked") for g in graded))
     def by(prefix: str) -> List[float]:
