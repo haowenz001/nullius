@@ -1,7 +1,8 @@
 """Export a pinned PAST family selection without starting services or an agent.
 
 python manifest.py --upstream CLEAN_CHECKOUT --scope full --output manifest.json
-Cases are family IDs. Episode order is always the publisher's manifest order.
+Scopes: full, smoke, isolated (SM01 evaluation episodes), nop (SM01 family) and
+cases. Cases are family IDs. Episode order is always the publisher's manifest order.
 """
 from __future__ import annotations
 
