@@ -7,8 +7,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 from nullius.standard.contract import definitions
+from nullius.standard.runner import run as runner
 
 
 ENTRY = Path(__file__).resolve().parents[1] / "nullius/catalogue/agents/digitalmate"
@@ -46,3 +48,35 @@ class EvaluationTest(unittest.TestCase):
                 result = subprocess.check_output([sys.executable, *args[1:]], env=env, text=True)
                 self.assertEqual(json.loads(result), ["--source", tmp + "/src", "--search-provider", provider,
                                                      "--evidence", tmp + "/.dm-evaluation"])
+
+    def test_search_provider_values_and_key_forwarding(self):
+        agent = definitions.get("agent", "digitalmate@" + VERSION, str(Path(__file__).resolve().parents[1] / "nullius/catalogue"))
+        self.assertEqual(agent["options"]["search_provider"]["values"],
+                         ["keenable", "keenable_public", "deepseek", "keenable_deepseek"])
+        environ = {
+            "PATH": "/usr/bin",
+            "DIGITALMATE_KEENABLE_API_KEY": "k-secret",
+            "DIGITALMATE_DEEPSEEK_SEARCH_API_KEY": "d-secret",
+        }
+        expected = {
+            "keenable": {"DIGITALMATE_KEENABLE_API_KEY": "k-secret"},
+            "keenable_public": {},
+            "deepseek": {"DIGITALMATE_DEEPSEEK_SEARCH_API_KEY": "d-secret"},
+            "keenable_deepseek": {
+                "DIGITALMATE_KEENABLE_API_KEY": "k-secret",
+                "DIGITALMATE_DEEPSEEK_SEARCH_API_KEY": "d-secret",
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, environ, clear=True):
+            for provider, keys in expected.items():
+                got = runner.agent_env(agent, tmp, tmp, "http://relay/v1", "m-1", {"search_provider": provider})
+                forwarded = {k: got[k] for k in ("DIGITALMATE_KEENABLE_API_KEY", "DIGITALMATE_DEEPSEEK_SEARCH_API_KEY") if k in got}
+                self.assertEqual(forwarded, keys, provider)
+            other = dict(agent, key="other")
+            got_other = runner.agent_env(other, tmp, tmp, "http://relay/v1", "m-1", {"search_provider": "keenable_deepseek"})
+            self.assertNotIn("DIGITALMATE_KEENABLE_API_KEY", got_other)
+            self.assertNotIn("DIGITALMATE_DEEPSEEK_SEARCH_API_KEY", got_other)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"PATH": "/usr/bin", "DIGITALMATE_KEENABLE_API_KEY": "  "}, clear=True):
+            got_blank = runner.agent_env(agent, tmp, tmp, "http://relay/v1", "m-1", {"search_provider": "keenable_deepseek"})
+            self.assertNotIn("DIGITALMATE_KEENABLE_API_KEY", got_blank)
+            self.assertNotIn("DIGITALMATE_DEEPSEEK_SEARCH_API_KEY", got_blank)

@@ -92,6 +92,12 @@ FEED_TOTALS = ("n_input_tokens", "n_cache_tokens", "n_output_tokens", "cost_usd"
 # The variables of this machine's environment a run's processes keep: where
 # programs are, the locale, the temporary folder. Not a key among them.
 KEEP = ("PATH", "LANG", "LC_ALL", "TMPDIR", "TERM", "NVM_DIR", "NODE_PATH", "SSL_CERT_FILE", "SSL_CERT_DIR")
+_DIGITALMATE_SEARCH_ENV = {
+    "keenable": ("DIGITALMATE_KEENABLE_API_KEY",),
+    "keenable_public": (),
+    "deepseek": ("DIGITALMATE_DEEPSEEK_SEARCH_API_KEY",),
+    "keenable_deepseek": ("DIGITALMATE_KEENABLE_API_KEY", "DIGITALMATE_DEEPSEEK_SEARCH_API_KEY"),
+}
 APP = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))      # the folder holding the nullius package
 
 
@@ -395,6 +401,12 @@ def agent_env(agent: dict, inst: str, home: str, base_url: str, model: str, opti
             f.write(text)
     env = base_env(home, {k: _render(v, slots) for k, v in (m.get("env") or {}).items()})
     env.update(install.process_env(agent, inst, home, options))
+    if agent.get("key") == "digitalmate" and "search_provider" in (agent.get("options") or {}):
+        # Forward only the search keys needed by the selected provider (never into global KEEP).
+        for key in _DIGITALMATE_SEARCH_ENV.get(options.get("search_provider", ""), ()):
+            value = os.environ.get(key, "").strip()
+            if value:
+                env[key] = value
     env["PATH"] = os.pathsep.join(install.bin_dirs(inst) + [env["PATH"]])
     return env
 

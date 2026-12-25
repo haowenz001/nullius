@@ -207,7 +207,9 @@
           "summary": "Search provider configured for the DigitalMate deployment.",
           "values": [
             "keenable",
-            "keenable_public"
+            "keenable_public",
+            "deepseek",
+            "keenable_deepseek"
           ],
           "default": "keenable_public"
         }
